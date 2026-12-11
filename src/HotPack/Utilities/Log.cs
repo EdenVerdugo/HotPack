@@ -1,31 +1,29 @@
 ﻿using HotPack.App;
-using HotPack.Helpers;
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
+using System.Threading;
 
 namespace HotPack.Utilities
 {
     public class Log
     {
-        //public static readonly string LogPath = @"C:\Logs\" + Globals.ApplicationName + ".log";
         private static readonly object _lock = new();
         private string _Path = "";
 
         private static string GetLogName(string directory = "")
         {
+            var now = DateTime.Now;
+            var app = Globals.Instance.ApplicationName;
+
             if (string.IsNullOrEmpty(directory))
             {
-                directory = $@"C:\Logs\{Globals.Instance.ApplicationName}\{DateTime.Now.ToString("yyyy")}\{DateTime.Now.ToString("MM")}";
+                directory = Path.Combine(@"C:\Logs", app ?? "", now.ToString("yyyy"), now.ToString("MM"));
             }
 
-            DirectoryHelper.CreateDirectories(directory);
-
-            var fileName = $@"[{DateTime.Now.ToString("yyyy-MM-dd")}] {Globals.Instance.ApplicationName}.log";
-
-            return Path.Combine(directory, fileName);
+            return Path.Combine(directory, $"[{now:yyyy-MM-dd}] {app}.log");
         }
 
         public Log()
@@ -53,26 +51,43 @@ namespace HotPack.Utilities
             _Write(message, GetLogName(saveDirectory));
         }
 
-
         private static void _Write(string message, string path)
         {
-
-            if (string.IsNullOrEmpty(path))
+            try
             {
-                path = GetLogName();
+                // Si se dio un directorio, se genera el nombre de archivo dentro de él.
+                if (string.IsNullOrEmpty(path)) path = GetLogName();
+                else if (Directory.Exists(path)) path = GetLogName(path);
+
+                var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+                var line = $"[ {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} ] {message}";
+
+                // Append; lock entre hilos, Mutex con nombre entre procesos (uno por archivo).
+                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToLowerInvariant())));
+                lock (_lock)
+                {
+                    using var mutex = new Mutex(false, @"Global\HotPackLog_" + hash);
+                    try { mutex.WaitOne(); }
+                    catch (AbandonedMutexException) { } // otro proceso murió con el mutex; lo tenemos igual
+
+                    try
+                    {
+                        using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                        using var escritor = new StreamWriter(fs);
+                        escritor.WriteLine(line);
+                    }
+                    finally
+                    {
+                        mutex.ReleaseMutex();
+                    }
+                }
             }
-
-            var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-
-            // Append (las entradas nuevas van al final); lock entre hilos, FileShare entre procesos.
-            lock (_lock)
+            catch
             {
-                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                using var escritor = new StreamWriter(fs);
-                escritor.WriteLine(string.Format("[ {0} ] {1}", DateTime.Now.ToString("yyyy-MM-dd hh:mm:ss tt"), message));
+                // El log nunca debe lanzar: se usa dentro de catch y enmascararía la excepción original.
             }
-
         }
     }
 }

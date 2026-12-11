@@ -16,34 +16,12 @@ namespace System
                 ex?.TargetSite?.ReflectedType?.FullName,
                 ex?.TargetSite?.Name,
                 ex?.Message,
-                ex?.StackTrace,
+                ex?.InnerException == null ? ex?.StackTrace : ex.ToString(),
                 extras
                 );
 
             return msg;
         }
-
-        //public static void Log(this Exception exception, params object[] methodParameters)
-        //{
-        //    var msg = LogMessage(exception);
-
-        //    var pm = exception.TargetSite.GetParameters();
-
-        //    msg += "\r\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\r\n";
-
-        //    Utilities.Log.Write(msg);
-        //}
-
-        //public static void Log(this Exception ex, Dictionary<string, object> methodParameters)
-        //{
-        //    var msg = LogMessage(ex);
-
-        //    var pm = ex.TargetSite.GetParameters();
-
-        //    msg += "\r\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\r\n";
-
-        //    Utilities.Log.Write(msg);
-        //}
 
         public static void Log(this Exception ex)
         {
