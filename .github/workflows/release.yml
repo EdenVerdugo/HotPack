@@ -2,12 +2,15 @@ name: Release
 
 # Crea un GitHub Release con las DLL y los paquetes NuGet.
 #   - Al subir un tag:   git tag v2026.12.11.1 && git push origin v2026.12.11.1
+#   - Al hacer push a la rama main-prod: versión automática yyyy.M.d.<nº de ejecución>
 #   - O manualmente:     Actions > Release > Run workflow (indicando la versión)
 # La versión del tag (sin la "v") se usa como <Version> de los ensamblados y paquetes.
 # Un tag con sufijo (v1.2.3-beta1) se publica como pre-release.
 
 on:
   push:
+    branches:
+      - main-prod
     tags:
       - 'v*'
   workflow_dispatch:
@@ -36,6 +39,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             v="${{ github.event.inputs.version }}"
+          elif [ "${{ github.ref_type }}" = "branch" ]; then
+            v="$(date -u +%Y.%-m.%-d).${{ github.run_number }}"
           else
             v="${GITHUB_REF_NAME#v}"
           fi
