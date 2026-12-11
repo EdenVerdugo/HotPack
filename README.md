@@ -44,14 +44,14 @@ Las pruebas de integración crean una base temporal `HotPackTests` en `(localdb)
 
 El workflow `.github/workflows/release.yml` compila en Release, corre las pruebas y publica un GitHub Release con:
 - `HotPack-<versión>-dlls.zip`: `HotPack.dll`, `HotPack.Database.dll` y `HotPack.AutoMapper.dll` (con `.pdb`).
-- Paquetes NuGet `HotPack`, `HotPack.Database` y `HotPack.AutoMapper` (`.nupkg`), que traen sus dependencias declaradas.
+- Paquetes NuGet `HotPack`, `HotPack.Database` y `HotPack.AutoMapper` (`.nupkg`), que traen sus dependencias declaradas. Las versiones estables también se publican en [nuget.org](https://www.nuget.org/packages/HotPack) (Trusted Publishing).
 
 ```
 git tag v2026.12.11.1
 git push origin v2026.12.11.1
 ```
 
-También se puede lanzar a mano desde *Actions > Release > Run workflow* indicando la versión. La versión del tag (sin la `v`) se aplica a los ensamblados y paquetes; un tag con sufijo (`v1.2.0-beta1`) se publica como pre-release.
+Un push a la rama `main-prod` publica con versión automática `AAAA.M.D.<nº de ejecución>`. También se puede lanzar a mano desde *Actions > Release > Run workflow* indicando la versión. La versión del tag (sin la `v`) se aplica a los ensamblados y paquetes; un tag con sufijo (`v1.2.0-beta1`) se publica como pre-release.
 
 ## Ejemplo mínimo
 

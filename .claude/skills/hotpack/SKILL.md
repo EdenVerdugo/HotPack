@@ -19,17 +19,18 @@ Build: `dotnet build src/HotPack/HotPack.sln`. Tests: `dotnet test src/HotPack.D
 
 ## Dónde obtener las librerías
 
-Repo: https://github.com/EdenVerdugo/HotPack — Releases: https://github.com/EdenVerdugo/HotPack/releases (no está en nuget.org; solo GitHub Releases).
+Repo: https://github.com/EdenVerdugo/HotPack — NuGet: https://www.nuget.org/packages/HotPack (también `HotPack.Database`, `HotPack.AutoMapper`) — Releases: https://github.com/EdenVerdugo/HotPack/releases.
 
 Cada release trae: `HotPack-<versión>-dlls.zip` (`HotPack.dll`, `HotPack.Database.dll`, `HotPack.AutoMapper.dll` + pdb) y `HotPack*.nupkg`. Dependencias van declaradas en los `.nupkg`; con DLLs sueltas hay que agregarlas a mano (SqlClient 5.2.3, System.Data.Odbc 8, AutoMapper 13.0.1).
 
-Instalar en otro proyecto (opción NuGet, recomendada):
+Instalar en otro proyecto (recomendado, nuget.org):
 ```
-gh release download --repo EdenVerdugo/HotPack --pattern "*.nupkg" --dir ./libs   # última versión
-dotnet nuget add source ./libs --name HotPackLocal
 dotnet add package HotPack            # y/o HotPack.Database, HotPack.AutoMapper
+dotnet add package HotPack --version 2026.12.11.5   # versión concreta
 ```
-Versión concreta: añadir el tag (`gh release download v2026.12.11.1 …`) y `--version <v sin 'v'>` en `dotnet add package`. Ver versiones: `gh release list --repo EdenVerdugo/HotPack`.
+Verificado: los tres paquetes se instalan y compilan desde nuget.org. Solo se publican versiones estables; los pre-release (`-beta`) existen únicamente como GitHub Release. Si `dotnet add` dice "no hay versión disponible" recién publicado: `dotnet nuget locals http-cache --clear` o indicar `--version`.
+
+Alternativa sin nuget.org (pre-release o sin red): `gh release download --repo EdenVerdugo/HotPack --pattern "*.nupkg" --dir ./libs`, `dotnet nuget add source ./libs --name HotPackLocal` y `dotnet add package`.
 
 Opción DLLs: `gh release download --repo EdenVerdugo/HotPack --pattern "*-dlls.zip"`, descomprimir y `<Reference Include="HotPack"><HintPath>libs\HotPack.dll</HintPath></Reference>` (o `dotnet add reference`). Si `gh` no está disponible, bajar desde la página de Releases.
 
@@ -80,8 +81,8 @@ int t = cfg.TryParameter("Timeout", false, () => new Castable("30")).ToInt32();
 // Conversión segura
 new Castable("abc").TryInt32(c => 0);
 
-// Log
-Log.Write("msg");  ex.Log();     // C:\Logs\<App>\yyyy\MM\...
+// Log (nunca lanza; mutex global por archivo; incluye InnerException)
+Log.Write("msg");  ex.Log();     // C:\Logs\<App>\yyyy\MM\[yyyy-MM-dd] <App>.log
 
 // AutoMapper
 var rb = new ResultBuilder(mapperConfig);
@@ -102,4 +103,4 @@ Extensiones útiles: `ToDataTable`, `DataTable.ToList<T>`, `ToLetras` (número a
 
 - Cambios de comportamiento público → actualizar `docs/referencia.md`.
 - Agregar prueba en `src/HotPack.Database.Tests` (xUnit; `DbFixture` crea BD temporal `HotPackTests`).
-- Release: tag `vAAAA.MM.DD.N` dispara `.github/workflows/release.yml` (DLLs + NuGet).
+- Release: push a `main-prod` (versión automática `AAAA.M.D.<run>`) o tag `vAAAA.MM.DD.N` dispara `.github/workflows/release.yml` (GitHub Release + DLLs + NuGet). Las versiones estables se publican en nuget.org con Trusted Publishing (OIDC; sin API key; variable `NUGET_USER` y política en nuget.org).
