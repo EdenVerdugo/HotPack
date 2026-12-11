@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: write   # crear el release y el tag
+  id-token: write   # Trusted Publishing de NuGet (OIDC)
 
 jobs:
   release:
@@ -68,11 +69,26 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "dotnet pack falló: $p" }
           }
 
-      # Solo versiones estables (sin sufijo). Requiere el secret NUGET_API_KEY.
+      # Solo versiones estables (sin sufijo). Trusted Publishing: sin API key guardada.
+      # Requiere la variable NUGET_USER (usuario de nuget.org) y una política en nuget.org
+      # (owner/repo/workflow release.yml).
+      - name: Login NuGet (Trusted Publishing)
+        if: steps.ver.outputs.prerelease == 'false'
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
       - name: Publicar en NuGet
         if: steps.ver.outputs.prerelease == 'false'
         shell: pwsh
-        run: dotnet nuget push "${{ runner.temp }}/release/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+        run: |
+          foreach ($f in Get-ChildItem "${{ runner.temp }}/release" -Filter *.nupkg) {
+            dotnet nuget push $f.FullName --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push falló: $($f.Name)" }
+          }
 
       # dist/Release/net8.0 contiene las DLL de los tres proyectos (BaseOutputPath compartido)
       - name: Reunir DLL
