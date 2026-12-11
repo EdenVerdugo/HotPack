@@ -1,6 +1,6 @@
 name: Release
 
-# Crea un GitHub Release con las DLL y los paquetes NuGet.
+# Crea un GitHub Release con las DLL y los paquetes NuGet, y publica los estables en nuget.org.
 #   - Al subir un tag:   git tag v2026.12.11.1 && git push origin v2026.12.11.1
 #   - Al hacer push a la rama main-prod: versión automática yyyy.M.d.<nº de ejecución>
 #   - O manualmente:     Actions > Release > Run workflow (indicando la versión)
@@ -67,6 +67,12 @@ jobs:
             dotnet pack $p -c Release --no-build -p:Version=${{ steps.ver.outputs.version }} -o "${{ runner.temp }}/release"
             if ($LASTEXITCODE -ne 0) { throw "dotnet pack falló: $p" }
           }
+
+      # Solo versiones estables (sin sufijo). Requiere el secret NUGET_API_KEY.
+      - name: Publicar en NuGet
+        if: steps.ver.outputs.prerelease == 'false'
+        shell: pwsh
+        run: dotnet nuget push "${{ runner.temp }}/release/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       # dist/Release/net8.0 contiene las DLL de los tres proyectos (BaseOutputPath compartido)
       - name: Reunir DLL
