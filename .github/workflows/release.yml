@@ -1,0 +1,95 @@
+name: Release
+
+# Crea un GitHub Release con las DLL y los paquetes NuGet.
+#   - Al subir un tag:   git tag v2026.12.11.1 && git push origin v2026.12.11.1
+#   - O manualmente:     Actions > Release > Run workflow (indicando la versión)
+# La versión del tag (sin la "v") se usa como <Version> de los ensamblados y paquetes.
+# Un tag con sufijo (v1.2.3-beta1) se publica como pre-release.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión sin la "v" (ej. 2026.12.11.1 o 1.2.0-beta1). Se creará el tag v<versión> si no existe.'
+        required: true
+
+permissions:
+  contents: write   # crear el release y el tag
+
+jobs:
+  release:
+    runs-on: windows-latest   # HotPack usa System.Drawing / APIs de Windows (ScreenCapture, etc.)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Determinar versión
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            v="${{ github.event.inputs.version }}"
+          else
+            v="${GITHUB_REF_NAME#v}"
+          fi
+          if ! echo "$v" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?$'; then
+            echo "Versión inválida: '$v' (esperado 1.2.3, 2026.12.11.1 o 1.2.3-beta1)"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          case "$v" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+
+      - name: Restaurar
+        run: dotnet restore src/HotPack/HotPack.sln
+
+      - name: Compilar (Release)
+        run: dotnet build src/HotPack/HotPack.sln -c Release --no-restore -p:Version=${{ steps.ver.outputs.version }}
+
+      # Las pruebas de integración necesitan SQL Server (LocalDB); si el runner no lo tiene se omiten, no fallan.
+      - name: Pruebas
+        run: dotnet test src/HotPack.Database.Tests -c Release --no-build --logger "trx;LogFileName=pruebas.trx"
+
+      - name: Empaquetar NuGet
+        shell: pwsh
+        run: |
+          foreach ($p in 'src/HotPack/HotPack.csproj', 'src/HotPack.Database/HotPack.Database.csproj', 'src/HotPack.AutoMapper/HotPack.AutoMapper.csproj') {
+            dotnet pack $p -c Release --no-build -p:Version=${{ steps.ver.outputs.version }} -o "${{ runner.temp }}/release"
+            if ($LASTEXITCODE -ne 0) { throw "dotnet pack falló: $p" }
+          }
+
+      # dist/Release/net8.0 contiene las DLL de los tres proyectos (BaseOutputPath compartido)
+      - name: Reunir DLL
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $src = 'dist/Release/net8.0'
+          $tmp = Join-Path '${{ runner.temp }}' 'dlls'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          foreach ($n in 'HotPack', 'HotPack.Database', 'HotPack.AutoMapper') {
+            foreach ($ext in 'dll', 'pdb', 'xml') {
+              $f = Join-Path $src "$n.$ext"
+              if (Test-Path $f) { Copy-Item $f $tmp }
+            }
+          }
+          if (-not (Test-Path (Join-Path $tmp 'HotPack.dll'))) { throw "No se generó HotPack.dll en $src" }
+          Compress-Archive -Path "$tmp/*" -DestinationPath "${{ runner.temp }}/release/HotPack-$v-dlls.zip"
+          Get-ChildItem "${{ runner.temp }}/release" | Format-Table Name, Length
+
+      - name: Crear release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: HotPack ${{ steps.ver.outputs.version }}
+          prerelease: ${{ steps.ver.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/release/*.zip
+            ${{ runner.temp }}/release/*.nupkg
+            ${{ runner.temp }}/release/*.snupkg
+          fail_on_unmatched_files: false
